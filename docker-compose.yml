@@ -1,0 +1,45 @@
+# Full CMS for Coolify: Pocketbase, admin app and MCP server.
+# No host ports are published: Coolify's proxy is the only way in. Set one
+# domain per service in Coolify, including the internal port shown here.
+services:
+  pocketbase: # e.g. https://cms.example.com:8090
+    build: ./pocketbase
+    restart: unless-stopped
+    expose: ['8090']
+    volumes:
+      - pocketbase_data:/pb/pb_data
+    environment:
+      - PB_ENCRYPTION_KEY=${PB_ENCRYPTION_KEY:?}
+      - PB_ALLOWED_ORIGINS=${PB_ALLOWED_ORIGINS:?}
+      - NEXTJS_POCKETBASE_WEBHOOK_URL=${NEXTJS_POCKETBASE_WEBHOOK_URL:?}
+      - POCKETBASE_WEBHOOK_SECRET=${POCKETBASE_WEBHOOK_SECRET:?}
+      - GOOGLE_TRANSLATE_API_KEY=${GOOGLE_TRANSLATE_API_KEY:-}
+
+  admin: # e.g. https://admin.example.com:8080
+    build:
+      context: ./admin
+      args:
+        # Baked into the JavaScript at build time: redeploy after changing them.
+        VITE_POCKETBASE_URL: ${VITE_POCKETBASE_URL:?}
+        VITE_SITE_URL: ${VITE_SITE_URL:?}
+        VITE_DEFAULT_AUTHOR: ${DEFAULT_AUTHOR:-}
+    restart: unless-stopped
+    expose: ['8080']
+
+  mcp: # e.g. https://mcp.example.com:8091
+    build: ./mcp
+    restart: unless-stopped
+    expose: ['8091']
+    environment:
+      - PORT=8091
+      - DEFAULT_AUTHOR=${DEFAULT_AUTHOR:-}
+      # Public URL: the media links returned to agents are built from it.
+      - POCKETBASE_URL=${VITE_POCKETBASE_URL:?}
+      - POCKETBASE_SERVICE_EMAIL=${POCKETBASE_SERVICE_EMAIL:-}
+      - POCKETBASE_SERVICE_PASSWORD=${POCKETBASE_SERVICE_PASSWORD:-}
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+
+volumes:
+  pocketbase_data:

@@ -1,0 +1,16 @@
+# Local development only. For Coolify use ../docker-compose.yml.
+services:
+  pocketbase:
+    build: .
+    ports:
+      - '127.0.0.1:8090:8090'
+    volumes:
+      - pocketbase_data:/pb/pb_data
+    environment:
+      - NEXTJS_POCKETBASE_WEBHOOK_URL=${NEXTJS_POCKETBASE_WEBHOOK_URL:-}
+      - POCKETBASE_WEBHOOK_SECRET=${POCKETBASE_WEBHOOK_SECRET:-}
+      - PB_ENCRYPTION_KEY=${PB_ENCRYPTION_KEY:-}
+      - GOOGLE_TRANSLATE_API_KEY=${GOOGLE_TRANSLATE_API_KEY:-}
+
+volumes:
+  pocketbase_data:
