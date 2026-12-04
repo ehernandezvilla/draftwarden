@@ -158,7 +158,7 @@ export function createMcpServer(scope: TokenScope): McpServer {
       'duplicate_article',
       {
         description:
-          'Duplicate an article into another locale, auto-translating title/description/tags/content with the server's configured translator (code blocks are preserved untranslated). The duplicate is always created as a draft.',
+          'Duplicate an article into another locale, auto-translating title/description/tags/content with the configured translator (code blocks are preserved untranslated). The duplicate is always created as a draft.',
         inputSchema: {
           slug: z.string(),
           locale: z.enum(['en', 'es']).describe('The source article\'s current locale'),
