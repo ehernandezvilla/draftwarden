@@ -3,8 +3,9 @@
 // Custom server-side behavior for the `articles` collection:
 //   1. Auto-slug generation on create, if the editor left `slug` blank.
 //   2. POST /api/custom/articles/:id/duplicate — clones a record into another
-//      locale in one atomic step, translating it via the Google Cloud
-//      Translation API (the "Duplicate & translate" button in the admin app).
+//      locale in one atomic step, translating it with an OpenRouter model or
+//      the Google Cloud Translation API (the "Duplicate & translate" button
+//      in the admin app).
 //   3. After a published article is created, changed or deleted, calls the
 //      Next.js webhook so the site refreshes its pages. When an article becomes
 //      published with autoPublishLinkedIn=true, it also posts to LinkedIn.
@@ -42,25 +43,109 @@ onRecordCreate((e) => {
 }, 'articles')
 
 routerAdd('POST', '/api/custom/articles/{id}/duplicate', (e) => {
-  // Batch-translates an array of plain-text strings via the Google Cloud
-  // Translation API (v2, REST) in a SINGLE HTTP call — the API accepts `q`
-  // as an array. This matters: translating title/description/alt/tags/content
-  // as separate sequential calls (one HTTP round-trip each) caused duplicate
-  // requests on longer articles to time out client-side ("Fetch failed
-  // loading"), since a single request could involve 10+ blocking outbound
-  // calls. Returns null if no API key is configured (caller keeps originals).
+  // Batch-translates an array of strings in a SINGLE HTTP call. This matters:
+  // translating title/description/alt/tags/content as separate sequential
+  // calls (one HTTP round-trip each) caused duplicate requests on longer
+  // articles to time out client-side ("Fetch failed loading").
   //
-  // Verified against a real API key both via direct curl and through this
-  // exact $http.send() call: the response's `.json` property (not `.raw`,
-  // not `.body`) holds the already-parsed `{data: {translations: [...]}}`.
+  // Provider, in order of preference:
+  //   1. OpenRouter (OPENROUTER_API_KEY): any chat model, OPENROUTER_MODEL
+  //      (default google/gemini-2.5-flash-lite). Much cheaper than Google.
+  //   2. Google Cloud Translation API v2 (GOOGLE_TRANSLATE_API_KEY).
+  // Returns null if neither key is configured (caller keeps originals).
+  //
+  // $http.send(): the response's `.json` property (not `.body`) holds the
+  // already-parsed body; `.raw` is the string.
   function translateBatch(texts, targetLang, sourceLang) {
-    const apiKey = $os.getenv('GOOGLE_TRANSLATE_API_KEY')
-    if (!apiKey) {
-      console.log('GOOGLE_TRANSLATE_API_KEY not set — skipping translation, keeping original text')
-      return null
-    }
     if (texts.length === 0) return []
 
+    const openRouterKey = $os.getenv('OPENROUTER_API_KEY')
+    if (openRouterKey) return translateWithOpenRouter(openRouterKey, texts, targetLang, sourceLang)
+
+    const googleKey = $os.getenv('GOOGLE_TRANSLATE_API_KEY')
+    if (googleKey) return translateWithGoogle(googleKey, texts, targetLang, sourceLang)
+
+    console.log('No OPENROUTER_API_KEY or GOOGLE_TRANSLATE_API_KEY set — skipping translation, keeping original text')
+    return null
+  }
+
+  function translateWithOpenRouter(apiKey, texts, targetLang, sourceLang) {
+    const languageNames = { en: 'English', es: 'Spanish' }
+    const model = $os.getenv('OPENROUTER_MODEL') || 'google/gemini-2.5-flash-lite'
+    const from = languageNames[sourceLang] || sourceLang
+    const to = languageNames[targetLang] || targetLang
+
+    // Models tend to trim the newlines around Markdown segments, which would
+    // glue prose onto the neighbouring ``` fences. Send trimmed text and put
+    // the original edges back afterwards; whitespace-only items are not sent.
+    const pieces = texts.map((t) => {
+      const match = String(t).match(/^(\s*)([\s\S]*?)(\s*)$/)
+      return { lead: match[1], core: match[2], trail: match[3] }
+    })
+    const toSend = []
+    pieces.forEach((p, i) => {
+      if (p.core) toSend.push(i)
+    })
+    if (toSend.length === 0) return texts.slice()
+
+    const instructions = [
+      `You translate blog article fragments from ${from} to ${to}.`,
+      'The input is a JSON object {"texts": [...]}. Translate every string and reply with only',
+      'a JSON object {"translations": [...]} holding exactly the same number of strings, in the same order.',
+      'Keep Markdown syntax, links, URLs, inline code, HTML tags and leading/trailing whitespace and newlines unchanged.',
+      'Do not translate product names, code identifiers or text inside backticks.',
+      'Write natural, idiomatic prose for a technical blog. Add no notes or explanations.',
+    ].join(' ')
+
+    const response = $http.send({
+      url: 'https://openrouter.ai/api/v1/chat/completions',
+      method: 'POST',
+      timeout: 120,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + apiKey,
+        'X-Title': 'Draftwarden',
+      },
+      body: JSON.stringify({
+        model: model,
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: instructions },
+          { role: 'user', content: JSON.stringify({ texts: toSend.map((i) => pieces[i].core) }) },
+        ],
+      }),
+    })
+
+    const parsed = response.json || JSON.parse(response.raw)
+    if (response.statusCode !== 200 || !parsed || !parsed.choices || !parsed.choices[0]) {
+      throw new Error('OpenRouter error ' + response.statusCode + ': ' + JSON.stringify(parsed))
+    }
+
+    // Some models wrap JSON in a ```json fence despite response_format.
+    const text = String(parsed.choices[0].message.content || '')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '')
+    const translations = JSON.parse(text).translations
+
+    if (!Array.isArray(translations) || translations.length !== toSend.length) {
+      throw new Error(
+        'OpenRouter returned ' + (Array.isArray(translations) ? translations.length : 'no') +
+          ' translations for ' + toSend.length + ' texts'
+      )
+    }
+
+    const result = texts.slice()
+    toSend.forEach((textIndex, k) => {
+      const p = pieces[textIndex]
+      const t = translations[k]
+      if (typeof t === 'string' && t.trim()) result[textIndex] = p.lead + t.trim() + p.trail
+    })
+    return result
+  }
+
+  function translateWithGoogle(apiKey, texts, targetLang, sourceLang) {
     const response = $http.send({
       url: 'https://translation.googleapis.com/language/translate/v2?key=' + apiKey,
       method: 'POST',
@@ -222,7 +307,7 @@ routerAdd('POST', '/api/custom/articles/{id}/duplicate', (e) => {
 
     // Translation is an integral part of duplicating to another locale, not
     // an opt-in — translateArticleFields() degrades gracefully (returns the
-    // original fields untouched) if GOOGLE_TRANSLATE_API_KEY isn't configured
+    // original fields untouched) if no translation key is configured
     // or the translation call fails, so this never blocks duplication itself.
     const translated = translateArticleFields(
       {

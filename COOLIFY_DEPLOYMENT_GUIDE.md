@@ -102,7 +102,9 @@ node -e "console.log(require('crypto').randomBytes(16).toString('hex'))"
 | `DEFAULT_AUTHOR` | optional: the author filled in on new articles |
 | `POCKETBASE_SERVICE_EMAIL` | leave empty for now (step 7) |
 | `POCKETBASE_SERVICE_PASSWORD` | leave empty for now (step 7) |
-| `GOOGLE_TRANSLATE_API_KEY` | optional. Without it, "duplicate to other locale" copies the text without translating it. |
+| `OPENROUTER_API_KEY` | optional: translates articles on "Duplicate & translate" with an [OpenRouter](https://openrouter.ai) model. Without a translation key, the text is copied untranslated. |
+| `OPENROUTER_MODEL` | optional: defaults to `google/gemini-2.5-flash-lite` |
+| `GOOGLE_TRANSLATE_API_KEY` | optional alternative to OpenRouter, used only when `OPENROUTER_API_KEY` is empty |
 
 - Variables marked `:?` in `docker-compose.yml` are required. If one is missing, the deploy fails at once.
 - `VITE_*` and `DEFAULT_AUTHOR` are baked into the admin app at build time. After changing them, redeploy.

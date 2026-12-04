@@ -79,8 +79,9 @@ hand-written ones here with that output.
 - Auto-generates `slug` from `title` on create if left blank.
 - `POST /api/custom/articles/:id/duplicate` — the "Duplicate & translate to
   {locale}" action used by the admin app's editor. Accepts `{ targetLocale }`.
-  Always translates title, description, tags, and content via the Google
-  Cloud Translation API before saving the clone (`translateBatch`/
+  Always translates title, description, tags, and content before saving the
+  clone, with an OpenRouter model (`OPENROUTER_API_KEY`, `OPENROUTER_MODEL`)
+  or, if that key is empty, the Google Cloud Translation API (`translateBatch`/
   `translateArticleFields` helpers) — not an opt-in step. Everything goes
   out as **one batched API call** (`q` as an array), not one call per
   field — translating sequentially previously caused duplicate requests on
@@ -89,7 +90,7 @@ hand-written ones here with that output.
   through translation (only the prose around it is). The clone also gets a
   **new slug derived from the translated title** (not the source locale's
   slug verbatim), with a collision check against `(slug, locale)`. Requires
-  `GOOGLE_TRANSLATE_API_KEY`; without it, translation is silently skipped
+  one of `OPENROUTER_API_KEY` or `GOOGLE_TRANSLATE_API_KEY`; without either, translation is silently skipped
   and the original text/slug is copied as-is — duplication itself never
   fails because of a missing key.
 

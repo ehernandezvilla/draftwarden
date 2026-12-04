@@ -194,7 +194,7 @@ export default function ArticleEditor({
                 className="secondary"
                 onClick={handleDuplicate}
                 disabled={saving}
-                title="Uses Google Translate to translate title, description, tags, and content (code blocks are left untouched)"
+                title="Translates title, description, tags, and content with the configured AI model or Google Translate (code blocks are left untouched)"
               >
                 Duplicate & translate to {duplicateTarget}
               </button>

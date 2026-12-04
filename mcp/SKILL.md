@@ -75,7 +75,8 @@ admin app, never something this tool can do.
 
 ### `duplicate_article` *(write scope only)*
 Duplicate an article into the other locale, auto-translating title,
-description, tags, and content via Google Translate — code blocks in the
+description, tags, and content with the server's configured translator
+(an OpenRouter model or Google Translate) — code blocks in the
 Markdown content are preserved untranslated. The duplicate is always
 created as `status: "draft"`.
 - `slug` (required): string — the source article's slug

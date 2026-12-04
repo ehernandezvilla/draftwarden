@@ -171,7 +171,7 @@ Custom hooks in `pocketbase/pb_hooks/articles.pb.js`:
 - `POST /api/custom/articles/:id/duplicate` — the "Duplicate & translate to
   {locale}" action, called by the admin app's editor and the MCP server's
   `duplicate_article` tool. Always translates title/description/tags/content
-  via the Google Cloud Translation API (`GOOGLE_TRANSLATE_API_KEY`) — see
+  with an OpenRouter model or the Google Cloud Translation API — see
   [Translation reference](#translation-reference).
 - Create/update/delete of a published article calls the site's
   `/api/pocketbase-webhook`, which refreshes its pages. Becoming published
@@ -225,12 +225,21 @@ Duplicating an article to the other locale always auto-translates it — not
 an opt-in, an integral part of "Duplicate & translate to {locale}" in the
 article editor. Implemented entirely server-side in
 `pocketbase/pb_hooks/articles.pb.js`'s duplicate route
-(`translateBatch`/`translateArticleFields`), calling the Google Cloud
-Translation API v2 with `GOOGLE_TRANSLATE_API_KEY`. **Verified working
-end-to-end** against a real API key.
+(`translateBatch`/`translateArticleFields`).
+
+**Providers**, in order of preference:
+
+1. **OpenRouter** (`OPENROUTER_API_KEY`): one chat completion with any model,
+   `OPENROUTER_MODEL` (default `google/gemini-2.5-flash-lite`, a fraction of a
+   cent per article). The strings go out as a JSON array and must come back
+   as an array of the same length; otherwise the clone keeps the original
+   text. Leading and trailing whitespace of each string is kept aside and
+   restored, so the newlines around code fences survive.
+2. **Google Cloud Translation API v2** (`GOOGLE_TRANSLATE_API_KEY`), used only
+   when the OpenRouter key is empty. Verified end-to-end against a real key.
 
 - **Title, description, tags, content**: all translated in **one batched
-  API call** (`q` as an array), not one call per field — an earlier
+  API call**, not one call per field — an earlier
   per-field version could hit 10+ sequential outbound calls on a longer
   article and time out client-side ("Fetch failed loading").
 - **Content**: split on fenced (triple-backtick) code blocks first, so only the
@@ -386,9 +395,9 @@ rediscovered from scratch:
   array straight to `record.set(field, arrayValue)` instead of a
   JSON-encoded string. Always `JSON.stringify()` a JS array/object before
   `.set()`-ing it onto a JSON-type field from a `pb_hooks` file.
-- **A custom route works but every request over a Google Translate call
+- **A custom route works but every request over a translation call
   times out client-side** ("Fetch failed loading", no HTTP status at all)
   — translating several fields as separate sequential `$http.send()` calls
   can add up to 10+ blocking round-trips per request on a longer article.
-  Batch everything into one API call instead (`q` as an array) — see
+  Batch everything into one API call instead — see
   `translateBatch()` in `pocketbase/pb_hooks/articles.pb.js`.
