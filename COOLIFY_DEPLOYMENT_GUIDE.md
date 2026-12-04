@@ -247,6 +247,17 @@ At `https://cms.example.com/_/` as the superuser → **Settings** → **Backups*
 
 A backup contains the SQLite database: articles, accounts and the encrypted settings. It does not contain media, which already lives in `draftwarden-media`. To restore, you need the backup and your `PB_ENCRYPTION_KEY`.
 
+## 11. Translation with OpenRouter (optional)
+
+"Duplicate & translate" copies an article into the other locale and translates its title, description, tags and content. Without a translation key, the copy keeps the original text.
+
+1. At [openrouter.ai](https://openrouter.ai) → **Keys**, create a key. Set a **credit limit** on it: translation costs a fraction of a cent per article with the default model, so a small limit lasts a long time and caps any surprise.
+2. In Coolify, set `OPENROUTER_API_KEY`. Optionally set `OPENROUTER_MODEL` to any model id from [openrouter.ai/models](https://openrouter.ai/models); empty means `google/gemini-2.5-flash-lite`.
+3. Redeploy, so the new variables reach the `pocketbase` container. To try another model later, change `OPENROUTER_MODEL` and restart `pocketbase`; no code changes.
+4. Test: open an article, click **Duplicate & translate**, and check the copy. Code blocks stay untouched, and the slug comes from the translated title.
+
+If the copy keeps the original text, the `pocketbase` logs in Coolify say why: a missing key, an OpenRouter error, or a reply with the wrong number of translations. Google Cloud Translation (`GOOGLE_TRANSLATE_API_KEY`) still works as an alternative and is used only when `OPENROUTER_API_KEY` is empty.
+
 ## Checklist
 
 - [ ] DNS: three A records resolve to the VPS
@@ -259,6 +270,7 @@ A backup contains the SQLite database: articles, accounts and the encrypted sett
 - [ ] Test article renders, webhook refreshes it, test article deleted
 - [ ] R2: two private buckets, Account API token, media upload works
 - [ ] Daily backups to the second bucket, first backup tested
+- [ ] Optional: `OPENROUTER_API_KEY` set with a credit limit, translation tested
 
 ## Troubleshooting
 
@@ -274,3 +286,4 @@ A backup contains the SQLite database: articles, accounts and the encrypted sett
 | MCP tool calls fail to authenticate | wrong `POCKETBASE_SERVICE_*`, or the account is missing from `editors` |
 | R2 `AccessDenied` | token IP filter (often IPv6), wrong bucket in the token, or user token instead of an account token |
 | R2 upload fails with a valid key | try toggling **Force path-style URLs** |
+| Duplicate keeps the original text | no `OPENROUTER_API_KEY` (or Google key), an invalid model id, or no credit left; see the `pocketbase` logs |
