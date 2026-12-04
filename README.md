@@ -6,7 +6,7 @@ from on their own. Agents create drafts and can *ask* to delete; a person decide
 > **Status: 0.1, early.** Maintained in spare time. English and Spanish only
 > for now, and the site webhook is still tied to Next.js and LinkedIn.
 
-Deployment steps: [pocketbase/README.md](pocketbase/README.md). License: [MIT](LICENSE).
+Deployment steps: [COOLIFY_DEPLOYMENT_GUIDE.md](COOLIFY_DEPLOYMENT_GUIDE.md) (Coolify, Netlify and R2, step by step) and [pocketbase/README.md](pocketbase/README.md) (reference). License: [MIT](LICENSE).
 
 ## Overview
 
